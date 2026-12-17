@@ -199,8 +199,8 @@ Handy for scripts and tests. All local; see the security notes before exposing t
 | `GET /api/update` | `{version, latest, blocker, restart?}`: running version, newer release tag if known (else empty), why it cannot self-update (else empty); `restart: "failed"` after a failed restart. Also pushed as SSE event `update` |
 | `POST /api/update` | Update the binary the server runs to `latest` and restart in place. JSON content type; **loopback only**: the client address and the `Host` name must both be this machine, so a local reverse proxy (`tailscale serve`) cannot pass it on (403 otherwise); 409 when blocked, up to date or already running; 502 on a failed download; 200 `{updated: tag}` then restarts after ~300 ms |
 | `GET /api/commits/<repo>` | `{commits: [{hash, at, subject}], web?}`: the 5 newest commits, for the inspector |
-| `PUT /api/hidden/<repo>` | Hide or unhide: JSON `{"hidden": true\|false}`; saved in `hidden.json` (204), then a rescan pushes it to every tab (`hidden` in `/api/repos`) |
-| `PUT /api/pins/<repo>` | Pin or unpin: JSON `{"pinned": true\|false}`; saved in `pins.json`, then a rescan pushes it to every tab (`pinned` in `/api/repos`) |
+| `PUT /api/hidden/<repo>` | Hide or unhide: JSON `{"hidden": true\|false}`; saved in `hidden.json` (204); `/api/repos` (`hidden`) and every open tab have it at once, without a rescan |
+| `PUT /api/pins/<repo>` | Pin or unpin: JSON `{"pinned": true\|false}`; saved in `pins.json`; `/api/repos` (`pinned`) and every open tab have it at once, without a rescan |
 | `PUT /api/notes/<repo>` | Save notes: JSON `{"text": "..."}` (empty text deletes the file; max 256 KB) |
 | `GET /img/<repo>` | The repo's cover image |
 | `PUT /api/image/<repo>`, `DELETE /api/image/<repo>` | Set (body = image bytes, `Content-Type: image/*`, max 4 MB) or remove a custom cover |

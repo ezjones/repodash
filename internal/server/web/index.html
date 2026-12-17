@@ -1314,22 +1314,27 @@ async function setPin(name, on){
   toast((on ? 'Pinned ' : 'Unpinned ') + (((CFG.repos || {})[name] || {}).title || name));
 }
 // Hide or unhide a repo (x): hidden.json, shared with the terminal UI. Nothing in the repo or its layout changes.
+// The card goes at once and comes back if saving fails: the server's own event can arrive before its answer.
 async function setHidden(name, on){
   const r = repos.find(x => x.name === name); if (!r) return;
-  const res = await fetch('/api/hidden/' + encodeURIComponent(name), {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hidden: on})}).catch(() => null);
-  if (!res || !res.ok){ toast('Could not ' + (on ? 'hide' : 'unhide') + ' ' + name + (res ? ': ' + (await res.text()).trim() : '')); return; }
+  const before = inspName, t = ((CFG.repos || {})[name] || {}).title || name;
   if (name === inspName && (on || hiddenView)){          // move on, so x again works through the cards
-    const before = inspName;
     if (view === 'grid'){
       const o = sorted().filter(x => !!x.hidden === hiddenView), i = o.findIndex(x => x.name === name), n = o[i + 1] || o[i - 1];
       if (n) inspSelect(n.name);
     } else for (const d of ['j', 'l', 'k', 'h']){ kbMove(d); if (inspName !== before) break; }
   }
   r.hidden = on;
-  const t = ((CFG.repos || {})[name] || {}).title || name;
-  if (hiddenView && !repos.some(x => x.hidden)){ leaveHidden(false); toast('Nothing hidden now'); return; }
-  applyRepos(repos);
-  toast(on ? 'Hidden ' + t + ' · X shows hidden' : 'Unhidden ' + t);
+  const none = hiddenView && !repos.some(x => x.hidden);
+  if (none) leaveHidden(false); else applyRepos(repos);
+  const res = await fetch('/api/hidden/' + encodeURIComponent(name), {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hidden: on})}).catch(() => null);
+  if (!res || !res.ok){
+    const cur = repos.find(x => x.name === name); if (cur) cur.hidden = !on;
+    if (before) inspSelect(before);
+    applyRepos(repos);
+    toast('Could not ' + (on ? 'hide' : 'unhide') + ' ' + name + (res ? ': ' + (await res.text()).trim() : '')); return;
+  }
+  toast(none ? 'Nothing hidden now' : on ? 'Hidden ' + t + ' · X shows hidden' : 'Unhidden ' + t);
 }
 // X: a view of only the hidden repos, always as the grid (the saved view and layout come back on leaving).
 function paintHiddenView(){

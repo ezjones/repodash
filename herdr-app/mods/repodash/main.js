@@ -521,6 +521,7 @@ export default class RepoDash extends View {
     const next = list[i + 1] ?? list[i - 1] ?? null;
     const hide = !r.hidden;
     r.hidden = hide; // at once; the rescan confirms
+    this.loadGen = (this.loadGen ?? 0) + 1; // a load already on its way has the old state
     if (next) this.select(next.name);
     if (this.hiddenView && !(this.repos ?? []).some((x) => x.hidden)) this.leaveHiddenView();
     cx.spawn(async (cx) => {
@@ -535,6 +536,7 @@ export default class RepoDash extends View {
   togglePin(r, cx) {
     const pin = !r.pinned;
     r.pinned = pin;
+    this.loadGen = (this.loadGen ?? 0) + 1; // as in toggleHidden
     cx.spawn(async (cx) => {
       try { await this.put(`/api/pins/${encodeURIComponent(r.name)}`, { pinned: pin }); }
       catch (e) { r.pinned = !pin; notify({ title: `Couldn't ${pin ? "pin" : "unpin"} ${r.name}`, body: String(e?.message ?? e), level: "error" }); }

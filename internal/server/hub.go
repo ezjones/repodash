@@ -23,7 +23,8 @@ type hub struct {
 	scan func() []core.Repo
 
 	mu       sync.Mutex
-	last     []byte
+	repos    []core.Repo // the last scan
+	last     []byte      // the same as JSON
 	lastAt   time.Time
 	clients  map[chan event]struct{}
 	scanning bool
@@ -70,6 +71,11 @@ func (h *hub) run() {
 func (h *hub) broadcast(name string, b []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.send(name, b)
+}
+
+// send is broadcast for a caller that holds h.mu.
+func (h *hub) send(name string, b []byte) {
 	for c := range h.clients {
 		select {
 		case c <- event{name, b}:
@@ -78,8 +84,31 @@ func (h *hub) broadcast(name string, b []byte) {
 	}
 }
 
+// publish makes list the current one, with the pins and hidden repos as they are now, and tells
+// the open tabs if that changed anything. The caller holds h.mu, so the files are read and the
+// events sent in one order: an older state never lands on top of a newer one.
+func (h *hub) publish(list []core.Repo) {
+	core.MarkListed(list)
+	b, _ := json.Marshal(list)
+	changed := string(b) != string(h.last)
+	h.repos, h.last = list, b
+	if changed {
+		h.send("repos", b)
+	}
+}
+
+// relist publishes a change to pins.json or hidden.json at once, without a scan. Before the
+// first scan there is nothing to publish; that scan picks the change up.
+func (h *hub) relist() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.last != nil {
+		h.publish(h.repos)
+	}
+}
+
 // refresh rescans and broadcasts if anything changed. Calls during a scan collapse into one more
-// scan after it, so a change made while a scan was running (a pin) is never lost to it.
+// scan after it, so a change made while a scan was running (a new cover) is never lost to it.
 func (h *hub) refresh() {
 	h.mu.Lock()
 	if h.scanning {
@@ -92,7 +121,6 @@ func (h *hub) refresh() {
 
 	for {
 		list := h.scan()
-		b, _ := json.Marshal(list)
 		dirs := make(map[string]string, len(list))
 		for _, r := range list {
 			dirs[r.Name] = r.Path
@@ -100,15 +128,12 @@ func (h *hub) refresh() {
 
 		h.mu.Lock()
 		h.dirs = dirs
-		changed := string(b) != string(h.last)
-		h.last, h.lastAt = b, time.Now()
+		h.publish(list)
+		h.lastAt = time.Now()
 		again := h.again
 		h.again = false
 		h.scanning = again
 		h.mu.Unlock()
-		if changed {
-			h.broadcast("repos", b)
-		}
 		if !again {
 			return
 		}

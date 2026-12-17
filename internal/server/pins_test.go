@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,8 +19,7 @@ func TestPinPut(t *testing.T) {
 	}
 	core.SetDataDirs(filepath.Join(data, "images"), filepath.Join(data, "notes"))
 	defer core.SetDataDirs("", "")
-	scans := make(chan struct{}, 4)
-	h := newHub(func() []core.Repo { scans <- struct{}{}; return nil })
+	h := newHub(func() []core.Repo { return nil })
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /api/pins/{name}", pinPut(root, h))
 	put := func(name, ctype, body string) int {
@@ -45,7 +45,6 @@ func TestPinPut(t *testing.T) {
 	if !core.ReadPins()["my-app"] {
 		t.Error("my-app not pinned")
 	}
-	<-scans // the pin triggered a rescan
 	if put("my-app", "application/json", `{"pinned":false}`) != http.StatusNoContent || core.ReadPins()["my-app"] {
 		t.Error("my-app still pinned")
 	}
@@ -58,8 +57,7 @@ func TestHiddenPut(t *testing.T) {
 	}
 	core.SetDataDirs(filepath.Join(data, "images"), filepath.Join(data, "notes"))
 	defer core.SetDataDirs("", "")
-	scans := make(chan struct{}, 4)
-	h := newHub(func() []core.Repo { scans <- struct{}{}; return nil })
+	h := newHub(func() []core.Repo { return nil })
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /api/hidden/{name}", hiddenPut(root, h))
 	put := func(name, ctype, body string) int {
@@ -85,7 +83,6 @@ func TestHiddenPut(t *testing.T) {
 	if !core.ReadHidden()["my-app"] {
 		t.Error("my-app not hidden")
 	}
-	<-scans // the change triggered a rescan
 	if put("my-app", "application/json", `{"hidden":false}`) != http.StatusNoContent || core.ReadHidden()["my-app"] {
 		t.Error("my-app still hidden")
 	}
@@ -113,4 +110,62 @@ func TestRefreshDuringScan(t *testing.T) {
 	if n != 2 {
 		t.Errorf("%d scans, want 2", n)
 	}
+}
+
+// On a slow disk a scan takes seconds. A hide or pin made while one runs shows in /api/repos and
+// in open tabs at once, and that scan, which began before the change, does not undo it.
+func TestHideAndPinDuringSlowScan(t *testing.T) {
+	root, data := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "my-app", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	core.SetDataDirs(filepath.Join(data, "images"), filepath.Join(data, "notes"))
+	defer core.SetDataDirs("", "")
+
+	started, release := make(chan struct{}), make(chan struct{})
+	n := 0
+	h := newHub(func() []core.Repo {
+		n++
+		if n == 2 {
+			close(started)
+			<-release
+		}
+		return []core.Repo{{Name: "my-app"}} // as read before the change
+	})
+	h.refresh()
+	done := make(chan struct{})
+	go func() { h.refresh(); close(done) }()
+	<-started
+	tab := make(chan event, 8)
+	h.clients[tab] = struct{}{}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /api/hidden/{name}", hiddenPut(root, h))
+	mux.HandleFunc("PUT /api/pins/{name}", pinPut(root, h))
+	for path, body := range map[string]string{"/api/hidden/my-app": `{"hidden":true}`, "/api/pins/my-app": `{"pinned":true}`} {
+		req := httptest.NewRequest("PUT", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d", path, rec.Code)
+		}
+	}
+	check := func(when string, b []byte) {
+		t.Helper()
+		var l []core.Repo
+		if err := json.Unmarshal(b, &l); err != nil || len(l) != 1 || !l[0].Hidden || !l[0].Pinned {
+			t.Errorf("%s: want my-app hidden and pinned, got %s", when, b)
+		}
+	}
+	h.refresh() // what the desktop view asks for next: returns at once, a scan is running
+	check("during the scan", h.snapshot())
+	close(release)
+	<-done
+	check("after the scan", h.snapshot())
+	var last []byte
+	for len(tab) > 0 {
+		last = (<-tab).data
+	}
+	check("last event", last)
 }

@@ -110,6 +110,16 @@ func setNameListed(mu *sync.Mutex, path, key, name string, on bool) error {
 // ReadPins returns the pinned repo names. A missing or unreadable file means none.
 func ReadPins() map[string]bool { return readNameList(PinsPath(), "pinned") }
 
+// MarkListed sets Pinned and Hidden on every repo from pins.json and hidden.json as they are now.
+// A scan takes seconds on a slow disk, so whoever shows its result calls this then: a pin or hide
+// made while it ran is not undone by it.
+func MarkListed(repos []Repo) {
+	pins, hidden := ReadPins(), ReadHidden()
+	for i := range repos {
+		repos[i].Pinned, repos[i].Hidden = pins[repos[i].Name], hidden[repos[i].Name]
+	}
+}
+
 // SetPinned pins or unpins one repo (see setNameListed for the guarantees).
 func SetPinned(name string, on bool) error {
 	return setNameListed(&pinsMu, PinsPath(), "pinned", name, on)

@@ -723,6 +723,7 @@ func (m *tuiModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case scanMsg:
 		m.repos = []core.Repo(msg)
+		core.MarkListed(m.repos) // x or p may have been pressed while it ran
 		m.loaded = true
 		m.applyPanes()
 		m.rebuild()

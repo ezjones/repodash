@@ -435,3 +435,20 @@ func TestHideKeys(t *testing.T) {
 		t.Errorf("inspector lacks the hidden line:\n%s", out)
 	}
 }
+
+// A scan that began before x or p was pressed must not bring the old state back when it ends.
+func TestScanKeepsHideAndPin(t *testing.T) {
+	dir := t.TempDir()
+	core.SetDataDirs(filepath.Join(dir, "img"), filepath.Join(dir, "notes"))
+	defer core.SetDataDirs("", "")
+	f := newFakeTUI(t, false)
+	old := slices.Clone(f.m.repos)
+	f.selectName(t, "api-server")
+	f.keys("x")
+	f.selectName(t, "notes-cli")
+	f.keys("p")
+	f.send(scanMsg(old))
+	if len(f.m.view) != 2 || f.m.view[0].Name != "notes-cli" || !f.m.view[0].Pinned || f.m.hiddenCount() != 1 {
+		t.Errorf("the old scan undid the hide or the pin: %+v", f.m.view)
+	}
+}

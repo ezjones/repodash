@@ -348,8 +348,6 @@ func ScanAll(root string) []Repo {
 	}
 	panes := TerminalPanes()
 	ctxs := ClaudeContexts()
-	pins := ReadPins()
-	hidden := ReadHidden()
 	repos := make([]Repo, len(names))
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
@@ -365,11 +363,10 @@ func ScanAll(root string) []Repo {
 			}
 			repos[i].HasReadme = hasReadme(filepath.Join(root, n))
 			repos[i].HasNotes = hasNotes(n)
-			repos[i].Pinned = pins[n]
-			repos[i].Hidden = hidden[n]
 		}()
 	}
 	wg.Wait()
+	MarkListed(repos)
 	sort.SliceStable(repos, func(i, j int) bool {
 		if repos[i].Activity != repos[j].Activity {
 			return repos[i].Activity > repos[j].Activity

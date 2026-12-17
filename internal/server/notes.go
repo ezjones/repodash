@@ -107,7 +107,7 @@ func notesPut(root string) http.HandlerFunc {
 	}
 }
 
-// pinPut pins or unpins a repo ({"pinned": true|false}) and rescans, so every open tab re-sorts.
+// pinPut pins or unpins a repo ({"pinned": true|false}) and tells every open tab, which re-sorts.
 func pinPut(root string, h *hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -130,12 +130,12 @@ func pinPut(root string, h *hub) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		go h.refresh()
+		h.relist()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-// hiddenPut hides or unhides a repo ({"hidden": true|false}) and rescans, so every open tab updates.
+// hiddenPut hides or unhides a repo ({"hidden": true|false}) and tells every open tab.
 func hiddenPut(root string, h *hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -158,7 +158,7 @@ func hiddenPut(root string, h *hub) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		go h.refresh()
+		h.relist()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
