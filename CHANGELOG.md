@@ -4,6 +4,10 @@ What each release added. The release workflow copies the section for the tag it 
 
 ## Unreleased
 
+## v0.7.15
+
+- Fixed: with many repos or a slow disk, a repo you hid (`x`) or pinned (`p`) could jump back for a few seconds, because a scan already running still had the old state. Hiding and pinning now show at once and stay, in the Herdr desktop app, the web page and the terminal.
+
 ## v0.7.14
 
 - RepoDash in the Herdr desktop app: the same cards, inspector and keys (`x` hide, `p` pin, `n` notes, `L` lazygit, the All tab...) as a view inside Herdr; double-click a card to land in that repo's Herdr space. `install.sh` adds it when the app is on the computer (on Windows, from WSL), or run `repodash -install-desktop`. It starts the RepoDash server by itself when none is running, and updates with RepoDash. Open it with Herdr's command palette (`mod.open`, `repodash`) or a key of your choice.
